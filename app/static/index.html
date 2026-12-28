@@ -132,6 +132,26 @@
       margin-bottom: 12px;
     }
     .card-header h2 { margin: 0; }
+    .progress-wrap {
+      margin-top: 10px;
+      background: #0b0d11;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      height: 12px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.4s ease;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
     ul { list-style: none; padding: 0; margin: 0; }
     li {
       display: flex;
@@ -353,7 +373,17 @@
       const activeEl = document.getElementById('active-job');
       if (data.current_job) {
         const j = data.current_job;
-        activeEl.innerHTML = `<strong>${j.file}</strong><br><span class="muted">Stage: ${j.stage} • ${j.encoder} (${j.quality}) • ${j.color_profile}</span>`;
+        const pct = typeof j.progress === 'number' ? j.progress : 0;
+        const framesText = j.total_frames
+          ? `${j.current_frame || 0} / ${j.total_frames} frames`
+          : (j.current_frame ? `${j.current_frame} frames` : 'Starting…');
+        const speedText = j.speed ? ` • ${j.speed}` : '';
+        activeEl.innerHTML = `
+          <strong>${j.file}</strong><br>
+          <span class="muted">Stage: ${j.stage} • ${j.encoder} (${j.quality}) • ${j.color_profile}</span>
+          <div class="progress-wrap"><div class="progress-bar" style="width: ${pct}%"></div></div>
+          <div class="progress-meta"><span>${framesText}${speedText}</span><span>${pct.toFixed(1)}%</span></div>
+        `;
       } else {
         activeEl.textContent = 'Idle';
       }

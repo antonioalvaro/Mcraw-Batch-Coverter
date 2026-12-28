@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 import shutil
 import subprocess
@@ -211,7 +212,23 @@ class TranscodeManager:
     def _probe_mcraw_metadata(self, mcraw_path: Path) -> dict:
         cmd = ["mcraw4vulkan", "pipe", "--metadata", str(mcraw_path)]
         self._log(f"Probing metadata: {' '.join(cmd)}")
-        out = subprocess.check_output(cmd, stderr=subprocess.PIPE, text=True, timeout=30)
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            out, err = proc.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+            if err:
+                self._log(f"[metadata-stderr] {err.strip()}")
+            raise RuntimeError(f"mcraw4vulkan --metadata timed out after 120s. stderr: {err.strip()}")
+        if proc.returncode != 0:
+            raise RuntimeError(f"mcraw4vulkan --metadata failed (exit {proc.returncode}): {err.strip()}")
         self._log(f"[metadata] {out.strip()}")
         return json.loads(out)
 
@@ -223,6 +240,20 @@ class TranscodeManager:
         height = meta.get("height") or meta.get("video_height")
         fps = meta.get("fps") or meta.get("framerate") or meta.get("frame_rate") or 24
         pix_fmt = meta.get("pix_fmt") or meta.get("pixel_format") or "rgb48le"
+        total_frames = (
+            meta.get("frames")
+            or meta.get("frame_count")
+            or meta.get("total_frames")
+            or meta.get("num_frames")
+            or 0
+        )
+
+        with self._lock:
+            if self.current_job:
+                self.current_job["total_frames"] = int(total_frames) if total_frames else 0
+                self.current_job["current_frame"] = 0
+                self.current_job["progress"] = 0.0
+                self.current_job["speed"] = ""
 
         if not width or not height:
             raise RuntimeError(f"Could not determine width/height from mcraw4vulkan --metadata: {meta}")
@@ -234,6 +265,9 @@ class TranscodeManager:
             "-hide_banner",
             "-loglevel",
             "warning",
+            "-stats",
+            "-stats_period",
+            "0.5",
             "-f",
             "rawvideo",
             "-pixel_format",
@@ -257,6 +291,7 @@ class TranscodeManager:
 
         decode_proc = subprocess.Popen(
             decode_cmd,
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -273,10 +308,27 @@ class TranscodeManager:
         with self._lock:
             self._active_proc = ffmpeg_proc
 
+        frame_re = re.compile(r"frame=\s*(\d+)")
+        speed_re = re.compile(r"speed=\s*([^\s]+)")
+
         assert ffmpeg_proc.stdout is not None
         for line in ffmpeg_proc.stdout:
             line = line.strip()
-            if line:
+            if not line:
+                continue
+            m_frame = frame_re.search(line)
+            if m_frame:
+                cur = int(m_frame.group(1))
+                m_speed = speed_re.search(line)
+                with self._lock:
+                    if self.current_job:
+                        self.current_job["current_frame"] = cur
+                        if m_speed:
+                            self.current_job["speed"] = m_speed.group(1)
+                        tot = self.current_job.get("total_frames") or 0
+                        if tot > 0:
+                            self.current_job["progress"] = min(100.0, round((cur / tot) * 100.0, 1))
+            else:
                 self._log(f"[ffmpeg-main] {line}")
             if self._cancel_current.is_set():
                 decode_proc.terminate()

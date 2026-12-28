@@ -208,23 +208,93 @@ class TranscodeManager:
         if ret != 0:
             raise RuntimeError(f"{step_label} failed with exit code {ret}")
 
-    def _build_main_ffmpeg_cmd(self, input_pattern: Path, output_file: Path, audio_file: Optional[Path], settings: dict) -> List[str]:
+    def _probe_mcraw_metadata(self, mcraw_path: Path) -> dict:
+        cmd = ["mcraw4vulkan", "pipe", "--metadata", str(mcraw_path)]
+        self._log(f"Probing metadata: {' '.join(cmd)}")
+        out = subprocess.check_output(cmd, stderr=subprocess.PIPE, text=True, timeout=30)
+        self._log(f"[metadata] {out.strip()}")
+        return json.loads(out)
+
+    def _run_pipe_transcode(self, mcraw_path: Path, output_file: Path, meta: dict, settings: dict) -> None:
         enc = ENCODERS[settings["encoder"]]
         q_cfg = next(q for q in enc["qualities"] if q["id"] == settings["quality"])
 
-        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-i", str(input_pattern)]
-        if audio_file and audio_file.exists():
-            if enc["ext"] == ".mov":
-                # 48 kHz 24-bit PCM in .mov for maximum DaVinci Resolve stability
-                cmd += ["-i", str(audio_file), "-c:a", "pcm_s24le", "-ar", "48000"]
-            else:
-                cmd += ["-i", str(audio_file), "-c:a", "aac", "-b:a", "256k", "-ar", "48000"]
+        width = meta.get("width") or meta.get("video_width")
+        height = meta.get("height") or meta.get("video_height")
+        fps = meta.get("fps") or meta.get("framerate") or meta.get("frame_rate") or 24
+        pix_fmt = meta.get("pix_fmt") or meta.get("pixel_format") or "rgb48le"
+
+        if not width or not height:
+            raise RuntimeError(f"Could not determine width/height from mcraw4vulkan --metadata: {meta}")
+
+        decode_cmd = ["mcraw4vulkan", "pipe", str(mcraw_path)]
+        ffmpeg_cmd = [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "warning",
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            str(pix_fmt),
+            "-video_size",
+            f"{width}x{height}",
+            "-framerate",
+            str(fps),
+            "-i",
+            "pipe:0",
+        ]
+
         if settings["encoder"] == "cineform":
             # Crop at most 1px on odd dimensions (no resampling) + CFR to prevent DaVinci Resolve CFHD crashes
-            cmd += ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "cfr"]
-        cmd += q_cfg["args"]
-        cmd.append(str(output_file))
-        return cmd
+            ffmpeg_cmd += ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "cfr"]
+
+        ffmpeg_cmd += q_cfg["args"]
+        ffmpeg_cmd.append(str(output_file))
+
+        self._log(f"Streaming: {' '.join(decode_cmd)} | {' '.join(ffmpeg_cmd)}")
+
+        decode_proc = subprocess.Popen(
+            decode_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        ffmpeg_proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=decode_proc.stdout,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        assert decode_proc.stdout is not None
+        decode_proc.stdout.close()
+
+        with self._lock:
+            self._active_proc = ffmpeg_proc
+
+        assert ffmpeg_proc.stdout is not None
+        for line in ffmpeg_proc.stdout:
+            line = line.strip()
+            if line:
+                self._log(f"[ffmpeg-main] {line}")
+            if self._cancel_current.is_set():
+                decode_proc.terminate()
+                ffmpeg_proc.terminate()
+                break
+
+        ff_ret = ffmpeg_proc.wait()
+        dec_ret = decode_proc.wait()
+        with self._lock:
+            self._active_proc = None
+
+        if self._cancel_current.is_set():
+            raise InterruptedError("Job cancelled by user")
+        if dec_ret != 0:
+            err = decode_proc.stderr.read().decode("utf-8", errors="ignore").strip() if decode_proc.stderr else ""
+            raise RuntimeError(f"mcraw4vulkan pipe failed (exit {dec_ret}): {err}")
+        if ff_ret != 0:
+            raise RuntimeError(f"ffmpeg-main failed with exit code {ff_ret}")
 
     def _build_proxy_ffmpeg_cmd(self, source_video: Path, proxy_file: Path) -> List[str]:
         # Vega 10 (VCN 1.0) hardware 8-bit 4:2:0 HEVC 1080p proxy via VAAPI
@@ -274,46 +344,20 @@ class TranscodeManager:
         self._log(f"Starting job: {mcraw_path.name} ({enc['label']}, {color['label']})")
 
         try:
-            with tempfile.TemporaryDirectory(prefix="mcraw_") as tmpdir:
-                pipe_dir = Path(tmpdir)
-                decode_str = MCRAW_DECODE_CMD.format(
-                    input=str(mcraw_path),
-                    pipe_dir=str(pipe_dir),
-                    color_profile=color["color_space"],
-                    gamma=color["gamma"],
-                )
-                self._run_cmd(shlex.split(decode_str), "mcraw4vulkan")
+            meta = self._probe_mcraw_metadata(mcraw_path)
 
-                # Locate decoded output (either a video file or DNG/TIFF sequence)
+            with self._lock:
+                self.current_job["stage"] = "encoding"
+
+            output_file = OUTPUT_DIR / f"{mcraw_path.stem}{enc['ext']}"
+            self._run_pipe_transcode(mcraw_path, output_file, meta, settings)
+
+            if settings["hw_proxy"]:
                 with self._lock:
-                    self.current_job["stage"] = "encoding"
-
-                output_file = OUTPUT_DIR / f"{mcraw_path.stem}{enc['ext']}"
-                audio_candidates = list(pipe_dir.glob("*.wav"))
-                audio_file = audio_candidates[0] if audio_candidates else None
-
-                video_candidates = list(pipe_dir.glob("*.mov")) + list(pipe_dir.glob("*.mp4"))
-                if video_candidates:
-                    ffmpeg_input = video_candidates[0]
-                else:
-                    # Fallback to image sequence pattern
-                    dng_files = sorted(pipe_dir.glob("*.dng"))
-                    tif_files = sorted(pipe_dir.glob("*.tif*"))
-                    seq_files = dng_files or tif_files
-                    if not seq_files:
-                        raise RuntimeError("mcraw4vulkan produced no video or image sequence in temp dir")
-                    ext = seq_files[0].suffix
-                    ffmpeg_input = pipe_dir / f"%06d{ext}"
-
-                main_cmd = self._build_main_ffmpeg_cmd(ffmpeg_input, output_file, audio_file, settings)
-                self._run_cmd(main_cmd, "ffmpeg-main")
-
-                if settings["hw_proxy"]:
-                    with self._lock:
-                        self.current_job["stage"] = "proxy"
-                    proxy_file = PROXY_DIR / f"{mcraw_path.stem}_proxy.mp4"
-                    proxy_cmd = self._build_proxy_ffmpeg_cmd(output_file, proxy_file)
-                    self._run_cmd(proxy_cmd, "ffmpeg-vaapi-proxy")
+                    self.current_job["stage"] = "proxy"
+                proxy_file = PROXY_DIR / f"{mcraw_path.stem}_proxy.mp4"
+                proxy_cmd = self._build_proxy_ffmpeg_cmd(output_file, proxy_file)
+                self._run_cmd(proxy_cmd, "ffmpeg-vaapi-proxy")
 
             if settings["auto_delete"]:
                 mcraw_path.unlink(missing_ok=True)

@@ -53,9 +53,10 @@ ENCODERS: Dict[str, dict] = {
         "label": "Apple ProRes (prores_ks)",
         "ext": ".mov",
         "qualities": [
-            {"id": "422_hq", "label": "ProRes 422 HQ (10-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]},
-            {"id": "422", "label": "ProRes 422 (10-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le"]},
-            {"id": "4444", "label": "ProRes 4444 (12-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le"]},
+            {"id": "422_hq", "label": "ProRes 422 HQ (10-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "422", "label": "ProRes 422 (10-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "422_lt", "label": "ProRes 422 LT (10-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "1", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "4444", "label": "ProRes 4444 (12-bit)", "args": ["-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p10le", "-movflags", "+faststart"]},
         ],
     },
 }

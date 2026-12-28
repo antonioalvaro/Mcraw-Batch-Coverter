@@ -1,0 +1,84 @@
+name: mcraw-batch-converter
+
+services:
+  mcraw-transcoder:
+    image: ghcr.io/antonioalvaro/mcraw-batch-coverter:latest
+    container_name: mcraw-transcoder
+    restart: unless-stopped
+    ports:
+      - target: 8080
+        published: "${PORT:-8080}"
+        protocol: tcp
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/fuse:/dev/fuse
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    environment:
+      - TZ=${TZ:-UTC}
+      - INPUT_DIR=/input
+      - OUTPUT_DIR=/output
+      - DATA_DIR=/data
+      - STABILITY_SECONDS=${STABILITY_SECONDS:-5}
+      - POLL_INTERVAL_SECONDS=${POLL_INTERVAL_SECONDS:-3}
+      - VAAPI_DEVICE=${VAAPI_DEVICE:-/dev/dri/renderD128}
+      - MCRAW_DECODE_CMD=${MCRAW_DECODE_CMD:-mcraw4vulkan --input "{input}" --color-space "{color_profile}" --gamma "{gamma}" --export-dng "{pipe_dir}"}
+    volumes:
+      - type: bind
+        source: /DATA/AppData/mcraw-batch-converter/input
+        target: /input
+      - type: bind
+        source: /DATA/AppData/mcraw-batch-converter/output
+        target: /output
+      - type: bind
+        source: /DATA/AppData/mcraw-batch-converter/data
+        target: /data
+    x-casaos:
+      envs:
+        - container: TZ
+          description:
+            en_us: Timezone
+        - container: VAAPI_DEVICE
+          description:
+            en_us: VAAPI render node for Vega 10 hardware proxy
+        - container: MCRAW_DECODE_CMD
+          description:
+            en_us: mcraw4vulkan CLI decode command template
+      ports:
+        - container: "8080"
+          description:
+            en_us: Web UI Port
+      volumes:
+        - container: /input
+          description:
+            en_us: Watch folder for incoming .mcraw files
+        - container: /output
+          description:
+            en_us: Folder for transcoded videos and proxies
+        - container: /data
+          description:
+            en_us: Persistent UI settings
+
+x-casaos:
+  architectures:
+    - amd64
+  main: mcraw-transcoder
+  author: antonioalvaro
+  category: Media
+  hostname: ""
+  icon: https://raw.githubusercontent.com/antonioalvaro/Mcraw-Batch-Coverter/main/icon.png
+  index: /
+  port_map: "8080"
+  scheme: http
+  store_app_id: mcraw-batch-converter
+  tagline:
+    en_us: Batch convert MotionCam RAW (.mcraw) using Vulkan and FFmpeg
+  description:
+    en_us: Minimal web UI and watch-folder transcoder for MotionCam RAW (.mcraw) files into HEVC 10-bit 4:2:2/4:2:0, CineForm, ProRes, and fast VAAPI hardware proxies.
+  title:
+    en_us: MCRAW Batch Converter

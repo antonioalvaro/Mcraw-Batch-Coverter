@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCRAW Vulkan Transcoder</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #4f8cff;
+      --green: #2ecc71;
+      --amber: #f5a623;
+      --red: #e74c3c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      max-width: 1080px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { border-color: rgba(46, 204, 113, 0.4); color: var(--green); }
+    .badge.warn { border-color: rgba(245, 166, 35, 0.4); color: var(--amber); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.95rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      margin-top: 10px;
+    }
+    select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 0.9rem;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #202530;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button:hover { filter: brightness(1.15); }
+    button.active-start { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.active-auto { background: var(--green); border-color: var(--green); color: #0b1410; }
+    button.active-stop { background: var(--red); border-color: var(--red); color: #fff; }
+    button.danger-sm {
+      flex: none;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      background: transparent;
+      border-color: rgba(231, 76, 60, 0.5);
+      color: var(--red);
+    }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+      gap: 8px;
+    }
+    li:last-child { border-bottom: none; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    pre {
+      background: #0b0d11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 200px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: #c5cdd9;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MCRAW Vulkan Transcoder</h1>
+    <div class="badges">
+      <span id="gpu-vulkan" class="badge">Vulkan: checking…</span>
+      <span id="gpu-vaapi" class="badge">VAAPI: checking…</span>
+      <span id="mode-badge" class="badge">Mode: stopped</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Transcode Settings</h2>
+      <label for="encoder">Main Output Encoder</label>
+      <select id="encoder"></select>
+
+      <label for="quality">Quality Preset</label>
+      <select id="quality"></select>
+
+      <label for="color_profile">Color Space / Gamma</label>
+      <select id="color_profile"></select>
+
+      <div class="toggle">
+        <span>Fast HW Proxy (VAAPI 1080p HEVC)</span>
+        <input type="checkbox" id="hw_proxy" />
+      </div>
+
+      <div class="toggle">
+        <span>Auto-delete source .mcraw on success</span>
+        <input type="checkbox" id="auto_delete" />
+      </div>
+
+      <div class="controls">
+        <button id="btn-start" onclick="setControl('start')">Start</button>
+        <button id="btn-auto" onclick="setControl('auto')">Auto</button>
+        <button id="btn-stop" onclick="setControl('stop')">Stop</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Active Job &amp; Queue</h2>
+      <div id="active-job" class="muted" style="margin-bottom: 12px;">Idle</div>
+      <h2>Pending in /input</h2>
+      <ul id="pending-list"><li class="muted">No .mcraw files pending</li></ul>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Processed Sources (/input/processed)</h2>
+      <ul id="processed-list"><li class="muted">None</li></ul>
+    </section>
+
+    <section class="card">
+      <h2>Recent Jobs</h2>
+      <ul id="history-list"><li class="muted">No jobs yet</li></ul>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Live Logs</h2>
+    <pre id="logs">Waiting for logs…</pre>
+  </section>
+
+  <script>
+    let OPTIONS = null;
+    let CURRENT_SETTINGS = null;
+
+    async function init() {
+      const [optRes, gpuRes] = await Promise.all([
+        fetch('/api/options'),
+        fetch('/api/gpu'),
+      ]);
+      OPTIONS = await optRes.json();
+      const gpu = await gpuRes.json();
+
+      const vEl = document.getElementById('gpu-vulkan');
+      vEl.textContent = `Vulkan: ${gpu.vulkan_device}`;
+      vEl.className = `badge ${gpu.vulkan_ok ? 'ok' : 'warn'}`;
+
+      const vaEl = document.getElementById('gpu-vaapi');
+      vaEl.textContent = `VAAPI: ${gpu.vaapi_status}`;
+      vaEl.className = `badge ${gpu.vaapi_ok ? 'ok' : 'warn'}`;
+
+      const encSel = document.getElementById('encoder');
+      for (const [id, cfg] of Object.entries(OPTIONS.encoders)) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = cfg.label;
+        encSel.appendChild(opt);
+      }
+
+      const colSel = document.getElementById('color_profile');
+      for (const c of OPTIONS.color_profiles) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.label;
+        colSel.appendChild(opt);
+      }
+
+      encSel.addEventListener('change', () => {
+        populateQualities(encSel.value);
+        saveSettings();
+      });
+      document.getElementById('quality').addEventListener('change', saveSettings);
+      colSel.addEventListener('change', saveSettings);
+      document.getElementById('hw_proxy').addEventListener('change', saveSettings);
+      document.getElementById('auto_delete').addEventListener('change', saveSettings);
+
+      await pollStatus();
+      setInterval(pollStatus, 2500);
+    }
+
+    function populateQualities(encoderId, selectedQuality) {
+      const qSel = document.getElementById('quality');
+      qSel.innerHTML = '';
+      const quals = OPTIONS.encoders[encoderId].qualities;
+      for (const q of quals) {
+        const opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = q.label;
+        qSel.appendChild(opt);
+      }
+      if (selectedQuality) qSel.value = selectedQuality;
+    }
+
+    async function saveSettings() {
+      const payload = {
+        encoder: document.getElementById('encoder').value,
+        quality: document.getElementById('quality').value,
+        color_profile: document.getElementById('color_profile').value,
+        hw_proxy: document.getElementById('hw_proxy').checked,
+        auto_delete: document.getElementById('auto_delete').checked,
+      };
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      await pollStatus();
+    }
+
+    async function setControl(action) {
+      await fetch(`/api/control/${action}`, { method: 'POST' });
+      await pollStatus();
+    }
+
+    async function deleteProcessed(name) {
+      if (!confirm(`Delete ${name} permanently?`)) return;
+      await fetch(`/api/files/processed/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      await pollStatus();
+    }
+
+    async function pollStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      const s = data.settings;
+
+      if (!CURRENT_SETTINGS) {
+        document.getElementById('encoder').value = s.encoder;
+        populateQualities(s.encoder, s.quality);
+        document.getElementById('color_profile').value = s.color_profile;
+        document.getElementById('hw_proxy').checked = s.hw_proxy;
+        document.getElementById('auto_delete').checked = s.auto_delete;
+      }
+      CURRENT_SETTINGS = s;
+
+      document.getElementById('mode-badge').textContent = `Mode: ${s.mode}`;
+      document.getElementById('btn-start').className = s.mode === 'running' ? 'active-start' : '';
+      document.getElementById('btn-auto').className = s.mode === 'auto' ? 'active-auto' : '';
+      document.getElementById('btn-stop').className = s.mode === 'stopped' ? 'active-stop' : '';
+
+      const activeEl = document.getElementById('active-job');
+      if (data.current_job) {
+        const j = data.current_job;
+        activeEl.innerHTML = `<strong>${j.file}</strong><br><span class="muted">Stage: ${j.stage} • ${j.encoder} (${j.quality}) • ${j.color_profile}</span>`;
+      } else {
+        activeEl.textContent = 'Idle';
+      }
+
+      const pendEl = document.getElementById('pending-list');
+      pendEl.innerHTML = data.pending_files.length
+        ? data.pending_files.map(f => `<li><span>${f.name}</span><span class="muted">${f.size_mb} MB</span></li>`).join('')
+        : '<li class="muted">No .mcraw files pending</li>';
+
+      const procEl = document.getElementById('processed-list');
+      procEl.innerHTML = data.processed_files.length
+        ? data.processed_files.map(f => `<li><span>${f.name} <span class="muted">(${f.size_mb} MB)</span></span><button class="danger-sm" onclick="deleteProcessed('${f.name.replace(/'/g, "\\'")}')">Delete</button></li>`).join('')
+        : '<li class="muted">None</li>';
+
+      const histEl = document.getElementById('history-list');
+      histEl.innerHTML = data.history.length
+        ? data.history.slice(0, 10).map(h => `<li><span>${h.file}</span><span class="muted">${h.status}${h.error ? ': ' + h.error : ''}</span></li>`).join('')
+        : '<li class="muted">No jobs yet</li>';
+
+      const logsEl = document.getElementById('logs');
+      logsEl.textContent = data.logs.join('\n') || 'No logs yet.';
+      logsEl.scrollTop = logsEl.scrollHeight;
+    }
+
+    init();
+  </script>
+</body>
+</html>

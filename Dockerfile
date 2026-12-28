@@ -32,7 +32,16 @@ assert old2 in s, "AUDIO_INDEX check not found in parser.rs"; \
 s = s.replace(old1, "Some(ContainerItemType::AudioDataF32) => {}").replace(old2, "continue;"); \
 open(p, "w").write(s)'
 
-RUN cargo build --release -p mcraw4vulkan
+# Patch GPU shader to add smooth highlight desaturation/reconstruction when sensor channels clip (fixes magenta highlights)
+RUN python3 -c ' \
+p = "crates/mcraw4vulkan-render/src/shaders/direct_yuv12_terminal.wgsl"; \
+s = open(p).read(); \
+old = """    var rgb = vec3<f32>(rgb0.value, rgb1.value, rgb2.value);"""; \
+new = """    var rgb = vec3<f32>(rgb0.value, rgb1.value, rgb2.value);\n    let cam_max = max(camera.x, max(camera.y, camera.z));\n    if (cam_max > 0.92) {\n        let hl_blend = smoothstep(0.92, 1.0, cam_max);\n        let hl_target = max(dot(rgb, vec3<f32>(0.2627, 0.6780, 0.0593)), max(rgb.x, max(rgb.y, rgb.z)));\n        rgb = mix(rgb, vec3<f32>(hl_target), hl_blend);\n    }"""; \
+assert old in s, "rgb assignment not found in direct_yuv12_terminal.wgsl"; \
+open(p, "w").write(s.replace(old, new, 1))'
+
+RUN RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release -p mcraw4vulkan
 
 FROM ubuntu:26.04
 

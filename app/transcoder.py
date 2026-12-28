@@ -261,7 +261,7 @@ class TranscodeManager:
         if not width or not height:
             raise RuntimeError(f"Could not determine width/height from mcraw4vulkan --metadata: {meta}")
 
-        decode_cmd = ["mcraw4vulkan", "pipe", str(mcraw_path)]
+        decode_cmd = ["mcraw4vulkan", "pipe", "--gpu", str(mcraw_path)]
         ffmpeg_cmd = [
             "ffmpeg",
             "-y",
@@ -271,6 +271,10 @@ class TranscodeManager:
             "-stats",
             "-stats_period",
             "0.5",
+            "-threads",
+            "0",
+            "-thread_queue_size",
+            "64",
             "-f",
             "rawvideo",
             "-pixel_format",
@@ -281,6 +285,8 @@ class TranscodeManager:
             str(fps),
             "-i",
             "pipe:0",
+            "-sws_flags",
+            "fast_bilinear",
         ]
 
         if settings["encoder"] == "cineform":

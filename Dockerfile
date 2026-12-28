@@ -1,3 +1,36 @@
+FROM ubuntu:26.04 AS mcraw-builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
+    git \
+    libasound2-dev \
+    libfuse3-dev \
+    libsdl2-dev \
+    libvulkan-dev \
+    pkg-config \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+WORKDIR /src
+RUN git clone --depth 1 https://github.com/nate808-gh/mcraw4vulkan.git .
+
+# Patch mcraw4vulkan container parser to skip 32-bit float audio chunks (item type 7) instead of failing
+RUN python3 -c ' \
+p = "crates/mcraw4vulkan-mcrawcontainer/src/parser.rs"; \
+s = open(p).read(); \
+old = """Some(ContainerItemType::AudioDataF32) => {\n                return Err(DecodeError::UnsupportedFormat(format!(\n                    "unsupported floating-point audio (item type 7) at offset {cursor}; only 16-bit PCM audio is supported"\n                )));\n            }"""; \
+assert old in s, "AudioDataF32 arm not found in parser.rs"; \
+open(p, "w").write(s.replace(old, "Some(ContainerItemType::AudioDataF32) => {}"))'
+
+RUN cargo build --release -p mcraw4vulkan
+
 FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -12,7 +45,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ffmpeg \
     fuse3 \
-    git \
+    libasound2t64 \
+    libsdl2-2.0-0 \
     libvulkan1 \
     mesa-va-drivers \
     mesa-vulkan-drivers \
@@ -23,13 +57,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     vulkan-tools \
     && rm -rf /var/lib/apt/lists/*
 
-# Install mcraw4vulkan from the latest Ubuntu .deb release (can be overridden via build arg)
-ARG MCRAW4VULKAN_DEB_URL="https://github.com/nate808-gh/mcraw4vulkan/releases/download/v0.9.8/mcraw4vulkan_0.9.8-1_amd64.deb"
-RUN curl -fSL "$MCRAW4VULKAN_DEB_URL" -o /tmp/mcraw4vulkan.deb && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends /tmp/mcraw4vulkan.deb && \
-    rm -f /tmp/mcraw4vulkan.deb && \
-    rm -rf /var/lib/apt/lists/*
+COPY --from=mcraw-builder /src/target/release/mcraw4vulkan /usr/local/bin/mcraw4vulkan
 
 WORKDIR /app
 

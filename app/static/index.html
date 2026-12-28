@@ -117,6 +117,21 @@
       border-color: rgba(231, 76, 60, 0.5);
       color: var(--red);
     }
+    button.retry-sm {
+      flex: none;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      background: transparent;
+      border-color: rgba(79, 140, 255, 0.5);
+      color: var(--accent);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-header h2 { margin: 0; }
     ul { list-style: none; padding: 0; margin: 0; }
     li {
       display: flex;
@@ -196,6 +211,16 @@
       <ul id="processed-list"><li class="muted">None</li></ul>
     </section>
 
+    <section class="card">
+      <div class="card-header">
+        <h2>Failed Sources (/input/failed)</h2>
+        <button class="retry-sm" onclick="retryAllFailed()">Retry All</button>
+      </div>
+      <ul id="failed-list"><li class="muted">None</li></ul>
+    </section>
+  </div>
+
+  <div class="grid">
     <section class="card">
       <h2>Recent Jobs</h2>
       <ul id="history-list"><li class="muted">No jobs yet</li></ul>
@@ -296,6 +321,16 @@
       await pollStatus();
     }
 
+    async function retryFailed(name) {
+      await fetch(`/api/files/failed/${encodeURIComponent(name)}/retry`, { method: 'POST' });
+      await pollStatus();
+    }
+
+    async function retryAllFailed() {
+      await fetch('/api/files/failed/retry-all', { method: 'POST' });
+      await pollStatus();
+    }
+
     async function pollStatus() {
       const res = await fetch('/api/status');
       const data = await res.json();
@@ -331,6 +366,11 @@
       const procEl = document.getElementById('processed-list');
       procEl.innerHTML = data.processed_files.length
         ? data.processed_files.map(f => `<li><span>${f.name} <span class="muted">(${f.size_mb} MB)</span></span><button class="danger-sm" onclick="deleteProcessed('${f.name.replace(/'/g, "\\'")}')">Delete</button></li>`).join('')
+        : '<li class="muted">None</li>';
+
+      const failEl = document.getElementById('failed-list');
+      failEl.innerHTML = data.failed_files.length
+        ? data.failed_files.map(f => `<li><span>${f.name} <span class="muted">(${f.size_mb} MB)</span></span><button class="retry-sm" onclick="retryFailed('${f.name.replace(/'/g, "\\'")}')">Retry</button></li>`).join('')
         : '<li class="muted">None</li>';
 
       const histEl = document.getElementById('history-list');

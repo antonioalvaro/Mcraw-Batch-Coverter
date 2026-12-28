@@ -116,6 +116,39 @@ class TranscodeManager:
                 })
         return files
 
+    def list_failed_files(self) -> List[dict]:
+        files = []
+        if not FAILED_DIR.exists():
+            return files
+        for p in sorted(FAILED_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
+            if p.is_file() and p.suffix.lower() == ".mcraw":
+                stat = p.stat()
+                files.append({
+                    "name": p.name,
+                    "size_mb": round(stat.st_size / (1024 * 1024), 2),
+                })
+        return files
+
+    def retry_failed_file(self, filename: str) -> bool:
+        target = (FAILED_DIR / filename).resolve()
+        if target.parent != FAILED_DIR.resolve() or not target.exists():
+            return False
+        shutil.move(str(target), str(INPUT_DIR / target.name))
+        self._log(f"Re-queued failed file: {filename}")
+        return True
+
+    def retry_all_failed(self) -> int:
+        count = 0
+        if not FAILED_DIR.exists():
+            return 0
+        for p in sorted(FAILED_DIR.iterdir()):
+            if p.is_file() and p.suffix.lower() == ".mcraw":
+                shutil.move(str(p), str(INPUT_DIR / p.name))
+                count += 1
+        if count:
+            self._log(f"Re-queued {count} failed file(s) back to /input.")
+        return count
+
     def delete_processed_file(self, filename: str) -> bool:
         target = (PROCESSED_DIR / filename).resolve()
         if target.parent != PROCESSED_DIR.resolve() or not target.exists():
@@ -131,6 +164,7 @@ class TranscodeManager:
                 "current_job": dict(self.current_job) if self.current_job else None,
                 "pending_files": self.list_pending_files(),
                 "processed_files": self.list_processed_files(),
+                "failed_files": self.list_failed_files(),
                 "history": list(self.history),
                 "logs": list(self.logs)[-60:],
             }

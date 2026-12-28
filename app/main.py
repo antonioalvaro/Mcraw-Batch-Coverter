@@ -70,3 +70,15 @@ def delete_processed(filename: str):
     if not manager.delete_processed_file(filename):
         raise HTTPException(status_code=404, detail="File not found")
     return {"deleted": filename}
+
+
+@app.post("/api/files/failed/retry-all")
+def retry_all_failed():
+    return {"requeued": manager.retry_all_failed()}
+
+
+@app.post("/api/files/failed/{filename}/retry")
+def retry_failed(filename: str):
+    if not manager.retry_failed_file(filename):
+        raise HTTPException(status_code=404, detail="File not found")
+    return {"requeued": filename}

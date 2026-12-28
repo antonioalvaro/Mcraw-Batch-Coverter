@@ -24,16 +24,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     vulkan-tools \
     && rm -rf /var/lib/apt/lists/*
 
-# Optional: install mcraw4vulkan from a release .deb URL if provided at build time.
-# Example: docker compose build --build-arg MCRAW4VULKAN_DEB_URL=https://github.com/nate808-gh/mcraw4vulkan/releases/download/.../mcraw4vulkan-ubuntu.deb
-ARG MCRAW4VULKAN_DEB_URL=""
-RUN if [ -n "$MCRAW4VULKAN_DEB_URL" ]; then \
-        curl -fSL "$MCRAW4VULKAN_DEB_URL" -o /tmp/mcraw4vulkan.deb && \
-        apt-get update && \
-        apt-get install -y --no-install-recommends /tmp/mcraw4vulkan.deb && \
-        rm -f /tmp/mcraw4vulkan.deb && \
-        rm -rf /var/lib/apt/lists/*; \
-    fi
+# Install mcraw4vulkan from the latest Ubuntu .deb release (can be overridden via build arg)
+ARG MCRAW4VULKAN_DEB_URL="https://github.com/nate808-gh/mcraw4vulkan/releases/download/v0.9.8/mcraw4vulkan_0.9.8-1_amd64.deb"
+RUN curl -fSL "$MCRAW4VULKAN_DEB_URL" -o /tmp/mcraw4vulkan.deb && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends /tmp/mcraw4vulkan.deb && \
+    rm -f /tmp/mcraw4vulkan.deb && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

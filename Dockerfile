@@ -13,7 +13,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     fuse3 \
     git \
-    libfuse3-3 \
     libvulkan1 \
     mesa-va-drivers \
     mesa-vulkan-drivers \

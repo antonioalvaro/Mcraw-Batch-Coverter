@@ -180,7 +180,14 @@ class TranscodeManager:
 
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-i", str(input_pattern)]
         if audio_file and audio_file.exists():
-            cmd += ["-i", str(audio_file), "-c:a", "pcm_s16le" if enc["ext"] == ".mov" else "aac", "-b:a", "256k"]
+            if enc["ext"] == ".mov":
+                # 48 kHz 24-bit PCM in .mov for maximum DaVinci Resolve stability
+                cmd += ["-i", str(audio_file), "-c:a", "pcm_s24le", "-ar", "48000"]
+            else:
+                cmd += ["-i", str(audio_file), "-c:a", "aac", "-b:a", "256k", "-ar", "48000"]
+        if settings["encoder"] == "cineform":
+            # Crop at most 1px on odd dimensions (no resampling) + CFR to prevent DaVinci Resolve CFHD crashes
+            cmd += ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "cfr"]
         cmd += q_cfg["args"]
         cmd.append(str(output_file))
         return cmd

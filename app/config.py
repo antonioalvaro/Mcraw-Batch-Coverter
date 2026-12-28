@@ -38,12 +38,15 @@ ENCODERS: Dict[str, dict] = {
         ],
     },
     "cineform": {
-        "label": "CineForm (CFHD)",
+        "label": "CineForm (CFHD — DaVinci Resolve Safe)",
         "ext": ".mov",
         "qualities": [
-            {"id": "film2+", "label": "Film Scan 2+ (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "film2+", "-pix_fmt", "yuv422p10le"]},
-            {"id": "film1+", "label": "Film Scan 1+ (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "film1+", "-pix_fmt", "yuv422p10le"]},
-            {"id": "high", "label": "High (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "high", "-pix_fmt", "yuv422p10le"]},
+            {"id": "film3", "label": "Film Scan 3 (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "film3", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "film2", "label": "Film Scan 2 (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "film2", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "film1", "label": "Film Scan 1 (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "film1", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "high", "label": "High (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "high", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "medium", "label": "Medium (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "medium", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
+            {"id": "low", "label": "Low (10-bit 4:2:2)", "args": ["-c:v", "cfhd", "-quality", "low", "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"]},
         ],
     },
     "prores": {

@@ -236,13 +236,16 @@ class TranscodeManager:
         enc = ENCODERS[settings["encoder"]]
         q_cfg = next(q for q in enc["qualities"] if q["id"] == settings["quality"])
 
-        width = meta.get("width") or meta.get("video_width")
-        height = meta.get("height") or meta.get("video_height")
-        fps = meta.get("fps") or meta.get("framerate") or meta.get("frame_rate") or 24
-        pix_fmt = meta.get("pix_fmt") or meta.get("pixel_format") or "rgb48le"
+        width = meta.get("frame_width") or meta.get("width") or meta.get("video_width")
+        height = meta.get("frame_height") or meta.get("height") or meta.get("video_height")
+        if meta.get("fps_num") and meta.get("fps_den"):
+            fps = f"{meta['fps_num']}/{meta['fps_den']}"
+        else:
+            fps = meta.get("fps") or meta.get("framerate") or meta.get("frame_rate") or 24
+        pix_fmt = meta.get("rawvideo_pixel_format") or meta.get("pixel_format") or meta.get("pix_fmt") or "yuv444p12le"
         total_frames = (
-            meta.get("frames")
-            or meta.get("frame_count")
+            meta.get("frame_count")
+            or meta.get("frames")
             or meta.get("total_frames")
             or meta.get("num_frames")
             or 0
@@ -285,6 +288,12 @@ class TranscodeManager:
             ffmpeg_cmd += ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "cfr"]
 
         ffmpeg_cmd += q_cfg["args"]
+        if meta.get("color_primaries"):
+            ffmpeg_cmd += ["-color_primaries", str(meta["color_primaries"])]
+        if meta.get("matrix_coefficients"):
+            ffmpeg_cmd += ["-colorspace", str(meta["matrix_coefficients"])]
+        if meta.get("color_range"):
+            ffmpeg_cmd += ["-color_range", str(meta["color_range"])]
         ffmpeg_cmd.append(str(output_file))
 
         self._log(f"Streaming: {' '.join(decode_cmd)} | {' '.join(ffmpeg_cmd)}")

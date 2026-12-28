@@ -21,13 +21,16 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 WORKDIR /src
 RUN git clone --depth 1 https://github.com/nate808-gh/mcraw4vulkan.git .
 
-# Patch mcraw4vulkan container parser to skip 32-bit float audio chunks (item type 7) instead of failing
+# Patch mcraw4vulkan container parser to skip 32-bit float audio chunks (item type 7) and their AUDIO_INDEX entries
 RUN python3 -c ' \
 p = "crates/mcraw4vulkan-mcrawcontainer/src/parser.rs"; \
 s = open(p).read(); \
-old = """Some(ContainerItemType::AudioDataF32) => {\n                return Err(DecodeError::UnsupportedFormat(format!(\n                    "unsupported floating-point audio (item type 7) at offset {cursor}; only 16-bit PCM audio is supported"\n                )));\n            }"""; \
-assert old in s, "AudioDataF32 arm not found in parser.rs"; \
-open(p, "w").write(s.replace(old, "Some(ContainerItemType::AudioDataF32) => {}"))'
+old1 = """Some(ContainerItemType::AudioDataF32) => {\n                return Err(DecodeError::UnsupportedFormat(format!(\n                    "unsupported floating-point audio (item type 7) at offset {cursor}; only 16-bit PCM audio is supported"\n                )));\n            }"""; \
+old2 = """return Err(invalid(\n                    "offset does not target a walked AUDIO_DATA boundary",\n                ));"""; \
+assert old1 in s, "AudioDataF32 arm not found in parser.rs"; \
+assert old2 in s, "AUDIO_INDEX check not found in parser.rs"; \
+s = s.replace(old1, "Some(ContainerItemType::AudioDataF32) => {}").replace(old2, "continue;"); \
+open(p, "w").write(s)'
 
 RUN cargo build --release -p mcraw4vulkan
 
